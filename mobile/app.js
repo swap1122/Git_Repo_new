@@ -29,20 +29,32 @@ async function refreshEsp() {
   pill($("espPill"), s.connected && !s.paused, s.paused ? "ESP32 paused" : s.connected ? "ESP32 ✓" : "ESP32 BT ✕");
   $("espInfo").textContent = `USB ok · Bluetooth to PC: ${s.connected ? "connected" : "NOT connected"} · paused: ${s.paused ? "yes" : "no"}`;
 }
+const modeSel = $("connMode");
+modeSel.value = localStorage.getItem("connMode") || HidLink.defaultMode() || "usb";
+modeSel.onchange = () => localStorage.setItem("connMode", modeSel.value);
 $("espBtn").onclick = safe(async () => {
   if (hid.connected) await hid.disconnect();
-  await hid.connect();
+  try {
+    await hid.connect(null, modeSel.value);
+  } catch (e) {
+    if (e.name === "NotFoundError") throw new Error("no device chosen / none found. Try the other connection mode, check the OTG cable, and make sure the ESP32 is not still plugged into the PC.");
+    if (/claim|Access denied|SecurityError/i.test(e.message + e.name)) throw new Error("the phone would not let Chrome use this USB device (" + e.message + "). Unplug and replug the ESP32, close other USB apps, and try again.");
+    if (/Unable to find interface/i.test(e.message)) throw new Error("this board has a USB-serial chip (CH340/CP210x), not native USB; WebUSB mode cannot drive it.");
+    throw e;
+  }
   log("ESP32 connected over USB");
   await refreshEsp();
 });
 $("unpauseBtn").onclick = safe(async () => { await hid.unpause(); await refreshEsp(); });
-if ("serial" in navigator) {
-  // Re-open a port this site was already allowed to use (no picker needed).
-  navigator.serial.getPorts().then((ports) => ports[0] && hid.connect(ports[0]).then(refreshEsp).then(() => log("ESP32 reconnected"))).catch((e) => log("⚠ " + e.message));
-  navigator.serial.addEventListener("disconnect", () => { hid.port = hid.writer = null; pill($("espPill"), false, "ESP32 ✕"); log("ESP32 unplugged"); });
-} else {
-  $("espInfo").textContent = "Ya browser madhe Web Serial nahi. Android var Chrome 148+ vapra.";
-}
+// Re-open a device this site was already allowed to use (no picker needed).
+HidLink.api(modeSel.value)
+  .then((api) => api.getPorts())
+  .then((ports) => ports[0] && hid.connect(ports[0], modeSel.value).then(refreshEsp).then(() => log("ESP32 reconnected")))
+  .catch(() => {});
+const onUnplug = () => { hid.port = hid.writer = null; pill($("espPill"), false, "ESP32 ✕"); log("ESP32 unplugged"); };
+navigator.serial?.addEventListener("disconnect", onUnplug);
+navigator.usb?.addEventListener("disconnect", onUnplug);
+if (!HidLink.defaultMode()) $("espInfo").textContent = "Ya browser madhe USB support nahi. Android var Chrome vapra.";
 setInterval(() => hid.connected && !agent.busy && refreshEsp().catch(() => {}), 15000);
 
 // ---- camera

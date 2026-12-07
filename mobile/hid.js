@@ -67,9 +67,25 @@ export class HidLink {
 
   get connected() { return !!this.port; }
 
-  async connect(port) {
-    if (!("serial" in navigator)) throw new Error("Web Serial is not available. Use Chrome 148+ on Android (or desktop Chrome).");
-    this.port = port || (await navigator.serial.requestPort());
+  // "serial": Web Serial (desktop Chrome; Android only where the OS exposes serial ports).
+  // "usb": WebUSB + web-serial-polyfill, for CDC-ACM boards (ESP32-C3 native USB) on any Android Chrome.
+  static defaultMode() {
+    const android = /Android/i.test(navigator.userAgent);
+    if (android && "usb" in navigator) return "usb";
+    return "serial" in navigator ? "serial" : "usb" in navigator ? "usb" : null;
+  }
+
+  static async api(mode) {
+    if (mode === "usb") {
+      if (!("usb" in navigator)) throw new Error("WebUSB is not available in this browser. Use Chrome on Android.");
+      return (await import("./vendor/web-serial-polyfill.js")).serial;
+    }
+    if (!("serial" in navigator)) throw new Error("Web Serial is not available here. Choose the USB (WebUSB) connection mode.");
+    return navigator.serial;
+  }
+
+  async connect(port, mode = HidLink.defaultMode()) {
+    this.port = port || (await (await HidLink.api(mode)).requestPort());
     await this.port.open({ baudRate: 115200 });
     // Keep DTR/RTS low: toggling them can reset the ESP32-C3 (same as hidlink.py).
     try { await this.port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (_) {}

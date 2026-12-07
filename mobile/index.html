@@ -82,13 +82,14 @@
 <section id="tab-setup">
   <div class="card">
     <h2>1. ESP32 (USB-OTG cable)</h2>
+    <select id="connMode" style="margin-bottom:8px"><option value="usb">USB mode (WebUSB) – Android sathi</option><option value="serial">Serial mode (Web Serial)</option></select>
     <div class="row"><button id="espBtn" class="pri">Connect ESP32</button><button id="unpauseBtn">Un-pause</button></div>
-    <small id="espInfo">ESP32 la OTG adapter ne phone la joda, mag Connect dabaa ani list madhun port nivda.</small>
+    <small id="espInfo">ESP32 PC varun kadhun OTG adapter ne phone la joda, mag Connect dabaa ani list madhun device nivda. Nahi disla tar dusra mode try kara.</small>
   </div>
   <div class="card">
     <h2>2. Camera / capture card</h2>
     <div class="row"><select id="camSel"><option value="">Back camera</option></select><button id="camBtn" class="pri" style="flex:0">Start</button></div>
-    <small>HDMI capture card OTG la lavla tar to list madhe "USB camera" mhanun disel.</small>
+    <small>HDMI capture card OTG la lavun Start dabaa, mag list madhe "USB camera / external" nivdun parat Start. List madhe nasel tar ha phone external camera support karat nahi.</small>
   </div>
   <div class="card">
     <h2>3. Calibration</h2>
