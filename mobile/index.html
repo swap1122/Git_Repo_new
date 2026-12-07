@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Claude HID Mobile</title>
+<style>
+  :root { color-scheme: dark; --bg:#111418; --card:#1b2027; --line:#2c333d; --text:#e8ecf1; --mut:#9aa4b1; --acc:#d97757; --ok:#4caf7a; --bad:#e5534b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); padding-bottom:70px; }
+  header { padding:10px 14px; display:flex; gap:8px; align-items:center; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  header h1 { font-size:16px; margin:0; flex:1; }
+  .pill { font-size:12px; padding:3px 8px; border-radius:99px; background:var(--card); color:var(--mut); }
+  .pill.ok { color:var(--ok); } .pill.bad { color:var(--bad); }
+  section { display:none; padding:12px 14px; } section.on { display:block; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .card h2 { font-size:14px; margin:0 0 8px; color:var(--mut); font-weight:600; }
+  button, select, input, textarea { font:inherit; color:var(--text); background:#242a33; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  button { cursor:pointer; } button.pri { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; } button.stop { background:var(--bad); border-color:var(--bad); color:#fff; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .row > * { flex:1 1 auto; }
+  input, select, textarea { width:100%; } textarea { min-height:70px; resize:vertical; }
+  .view { position:relative; width:100%; background:#000; border-radius:10px; overflow:hidden; touch-action:none; }
+  .view video, .view img, .view canvas { width:100%; display:block; }
+  .dot { position:absolute; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; background:var(--acc); border:2px solid #fff; pointer-events:none; }
+  #log { font:12px/1.45 ui-monospace, monospace; white-space:pre-wrap; max-height:40vh; overflow:auto; color:var(--mut); }
+  .keys { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; } .keys button { padding:9px 4px; font-size:13px; }
+  nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; border:0; border-radius:0; background:none; padding:14px 0; color:var(--mut); }
+  nav button.on { color:var(--acc); font-weight:600; }
+  small { color:var(--mut); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Claude HID Mobile</h1>
+  <span id="espPill" class="pill bad">ESP32 ✕</span>
+  <span id="camPill" class="pill bad">Camera ✕</span>
+</header>
+
+<!-- Claude: task chalvane -->
+<section id="tab-ai" class="on">
+  <div class="card">
+    <div class="view"><img id="lastShot" alt=""></div>
+    <small>Claude la shevti disleli screen</small>
+  </div>
+  <div class="card">
+    <textarea id="task" placeholder="Kay karaycha te liha… (uda. Notepad ughad ani 'hello' liha)"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="runBtn" class="pri">▶ Run</button>
+      <button id="stopBtn" class="stop">■ Stop</button>
+      <button id="newBtn">New chat</button>
+    </div>
+  </div>
+  <div class="card"><h2>Log</h2><div id="log"></div></div>
+</section>
+
+<!-- Manual control -->
+<section id="tab-manual">
+  <div class="card">
+    <div class="view" id="liveWrap"><canvas id="live"></canvas></div>
+    <div class="row" style="margin-top:8px">
+      <select id="tapMode"><option value="left">Tap = left click</option><option value="double">Tap = double click</option><option value="right">Tap = right click</option><option value="move">Tap = move only</option></select>
+    </div>
+    <small>Screen var tap kara → tithe click hoil (calibration lagte).</small>
+  </div>
+  <div class="card">
+    <div class="row"><input id="typeBox" placeholder="Text type kara"><button id="typeBtn" class="pri" style="flex:0">Type</button></div>
+    <div class="keys" style="margin-top:8px">
+      <button data-k="enter">Enter</button><button data-k="esc">Esc</button><button data-k="tab">Tab</button><button data-k="backspace">⌫</button>
+      <button data-k="win">Win</button><button data-k="win+r">Win+R</button><button data-k="win+d">Win+D</button><button data-k="alt+tab">Alt+Tab</button>
+      <button data-k="ctrl+c">Ctrl+C</button><button data-k="ctrl+v">Ctrl+V</button><button data-k="win+v">Win+V</button><button data-k="ctrl+a">Ctrl+A</button>
+      <button data-k="up">↑</button><button data-k="down">↓</button><button data-k="left">←</button><button data-k="right">→</button>
+      <button data-s="3">Scroll ↑</button><button data-s="-3">Scroll ↓</button><button data-k="alt+f4">Alt+F4</button><button id="releaseBtn">Release</button>
+    </div>
+    <div class="row" style="margin-top:8px"><input id="comboBox" placeholder="Combo, uda. ctrl+shift+esc"><button id="comboBtn" style="flex:0">Send</button></div>
+  </div>
+</section>
+
+<!-- Setup -->
+<section id="tab-setup">
+  <div class="card">
+    <h2>1. ESP32 (USB-OTG cable)</h2>
+    <div class="row"><button id="espBtn" class="pri">Connect ESP32</button><button id="unpauseBtn">Un-pause</button></div>
+    <small id="espInfo">ESP32 la OTG adapter ne phone la joda, mag Connect dabaa ani list madhun port nivda.</small>
+  </div>
+  <div class="card">
+    <h2>2. Camera / capture card</h2>
+    <div class="row"><select id="camSel"><option value="">Back camera</option></select><button id="camBtn" class="pri" style="flex:0">Start</button></div>
+    <small>HDMI capture card OTG la lavla tar to list madhe "USB camera" mhanun disel.</small>
+  </div>
+  <div class="card">
+    <h2>3. Calibration</h2>
+    <div class="row">
+      <input id="scrW" type="number" value="1920" placeholder="Target width"><input id="scrH" type="number" value="1080" placeholder="Target height">
+    </div>
+    <div class="view" id="calWrap" style="margin-top:8px"><video id="video" playsinline muted></video></div>
+    <div class="row" style="margin-top:8px"><button id="calBtn">Tap 4 corners</button><button id="calClear">Full frame</button></div>
+    <small id="calInfo">Phone camera vaparat asal tar: "Tap 4 corners" dabaa ani video var target screen che 4 kopre kramane tap kara — var-dava, var-ujva, khali-ujva, khali-dava. Capture card asel tar "Full frame".</small>
+  </div>
+  <div class="card">
+    <h2>4. Anthropic API key</h2>
+    <input id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off">
+    <div class="row" style="margin-top:8px"><button id="keySave" class="pri">Save</button><button id="keyForget">Forget</button></div>
+    <small>Key fakt ya phone chya browser madhe (localStorage) rahte ani direct api.anthropic.com la jaate.</small>
+  </div>
+</section>
+
+<nav>
+  <button data-tab="ai" class="on">🤖 Claude</button>
+  <button data-tab="manual">🖐 Manual</button>
+  <button data-tab="setup">⚙ Setup</button>
+</nav>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
