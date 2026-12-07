@@ -1,6 +1,6 @@
-import { HidLink } from "./hid.js";
-import { Vision } from "./vision.js";
-import { Agent } from "./agent.js";
+import { HidLink } from "./hid.js?v=3";
+import { Vision } from "./vision.js?v=3";
+import { Agent } from "./agent.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const logEl = $("log");
@@ -29,10 +29,10 @@ async function refreshEsp() {
   pill($("espPill"), s.connected && !s.paused, s.paused ? "ESP32 paused" : s.connected ? "ESP32 ✓" : "ESP32 BT ✕");
   $("espInfo").textContent = `USB ok · Bluetooth to PC: ${s.connected ? "connected" : "NOT connected"} · paused: ${s.paused ? "yes" : "no"}`;
 }
-const modeSel = $("connMode");
+const modeSel = $("connMode"); // advanced override; default = automatic
 modeSel.value = localStorage.getItem("connMode") || HidLink.defaultMode() || "usb";
 modeSel.onchange = () => localStorage.setItem("connMode", modeSel.value);
-$("espBtn").onclick = safe(async () => {
+async function connectEsp() {
   if (hid.connected) await hid.disconnect();
   try {
     await hid.connect(null, modeSel.value);
@@ -44,7 +44,8 @@ $("espBtn").onclick = safe(async () => {
   }
   log("ESP32 connected over USB");
   await refreshEsp();
-});
+}
+$("espBtn").onclick = safe(connectEsp);
 $("unpauseBtn").onclick = safe(async () => { await hid.unpause(); await refreshEsp(); });
 // Re-open a device this site was already allowed to use (no picker needed).
 HidLink.api(modeSel.value)
@@ -64,12 +65,51 @@ async function listCams() {
   sel.innerHTML = '<option value="">Back camera</option>' + cams.map((c, i) => `<option value="${c.deviceId}">${c.label || "Camera " + (i + 1)}</option>`).join("");
   sel.value = cur;
 }
-$("camBtn").onclick = safe(async () => {
-  await vision.start($("camSel").value);
+async function startCam(id) {
+  await vision.start(id);
   pill($("camPill"), true, "Camera ✓");
   await listCams();
   startLive();
-});
+}
+$("camBtn").onclick = safe(() => startCam($("camSel").value));
+
+// Pick the HDMI capture card automatically: on Android it is the camera "facing external"
+// (or any camera that is neither front nor back). Capture card => full frame, no calibration.
+async function autoCam() {
+  if (!vision.ready) await startCam(localStorage.getItem("camId") || ""); // asks permission, unlocks labels
+  const cams = await Vision.cameras();
+  const ext = cams.find((c) => /external|usb|capture|hdmi/i.test(c.label)) || cams.find((c) => c.label && !/front|back|rear/i.test(c.label));
+  if (ext) {
+    if (localStorage.getItem("camId") !== ext.deviceId || !vision.ready) await startCam(ext.deviceId);
+    vision.clearCorners(); saveSize(); calInfo();
+    log("HDMI capture card selected: " + ext.label);
+  } else {
+    log("⚠ HDMI capture card not found as a camera on this phone; using the phone camera (calibrate in Setup).");
+  }
+}
+
+// One tap does everything (Chrome needs one tap before it may show the USB picker).
+async function autoSetup() {
+  const btn = $("autoBtn");
+  btn.disabled = true; btn.textContent = "Connecting…";
+  try {
+    if (!hid.connected) await safe(connectEsp)();
+    await safe(autoCam)();
+  } finally {
+    btn.disabled = false;
+    updateAutoBtn();
+  }
+}
+function updateAutoBtn() {
+  const ok = hid.connected && vision.ready;
+  $("autoBtn").textContent = ok ? "✓ ESP32 + screen ready" : "🔌 Connect ESP32 + HDMI screen";
+  $("autoBtn").className = ok ? "" : "pri";
+}
+$("autoBtn").onclick = autoSetup;
+setInterval(updateAutoBtn, 2000);
+
+// On open: if the camera was allowed before, start it straight away.
+navigator.permissions?.query({ name: "camera" }).then((st) => st.state === "granted" && safe(autoCam)()).catch(() => {});
 listCams().catch(() => {});
 
 // ---- calibration
